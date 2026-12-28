@@ -2,7 +2,7 @@
 
 /**
  * Nút «Cài đặt API» + hộp thoại cho người xem tự nhập API key của họ.
- * Lưu trong localStorage (lib/ai/user-provider-client.ts), dùng chung cho
+ * Lưu trong sessionStorage, đóng tab là mất (lib/ai/user-provider-client.ts), dùng chung cho
  * giải đoán lá số, chat và hợp bàn.
  */
 import { useEffect, useState } from 'react';

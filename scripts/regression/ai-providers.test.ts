@@ -88,6 +88,25 @@ async function main(): Promise<void> {
     globalThis.fetch = (async (_u: string, init: RequestInit) => { redirectMode = init.redirect; return sse(['[DONE]']); }) as typeof fetch;
     await collect(streamChatWithFallback([{ ...a, untrusted: true }], { system: 's', messages: [] }));
     assert.equal(redirectMode, 'error');
+
+    // Phản hồi lỗi có chép lại key: key không được lọt vào Error (Error sẽ bị ghi log)
+    const secret = 'sk-visitor-secret-123';
+    const echoes = [
+      () => new Response(`Incorrect API key: ${secret}, owner note`, { status: 401 }),
+      () => sse([JSON.stringify({ type: 'error', error: { message: `bad key ${secret}, owner note` } })]),
+    ];
+    for (const kind of ['openai', 'anthropic'] as const) {
+      for (const echo of echoes) {
+        for (const untrusted of [true, false]) {
+          globalThis.fetch = (async () => echo()) as typeof fetch;
+          const err = await collect(streamChatWithFallback([{ ...a, kind, apiKey: secret, untrusted }], { system: 's', messages: [] }))
+            .then(() => null, (e: Error) => e);
+          assert.ok(err, 'phải báo lỗi');
+          assert.ok(!err.message.includes(secret), `lộ key: ${err.message}`);
+          assert.equal(err.message.includes('owner note'), !untrusted, 'key của chủ site vẫn giữ nội dung lỗi để tìm nguyên nhân');
+        }
+      }
+    }
   } finally {
     globalThis.fetch = realFetch;
     console.error = silence;
@@ -112,12 +131,32 @@ async function main(): Promise<void> {
   await assert.rejects(readUserProvider({ provider: { kind: 'x', baseUrl: 'https://8.8.8.8', apiKey: 'sk-12345678', model: 'm' } }), UserProviderError);
   await assert.rejects(readUserProvider({ provider: { kind: 'openai', baseUrl: 'https://8.8.8.8', apiKey: 'short', model: 'm' } }), UserProviderError);
   await assert.rejects(readUserProvider({ provider: { kind: 'openai', baseUrl: 'https://8.8.8.8', apiKey: 'sk-12345678', model: 'bad model;' } }), UserProviderError);
+  await assert.rejects(readUserProvider({ provider: { kind: 'openai', baseUrl: 'https://8.8.8.8', apiKey: 'sk-1234\u00015678', model: 'm' } }), UserProviderError);
   const own = await readUserProvider({ provider: { kind: 'anthropic', baseUrl: 'https://8.8.8.8/', apiKey: ' sk-12345678 ', model: 'claude-sonnet-5-5' } });
   assert.deepEqual(own, { id: 'user', kind: 'anthropic', baseUrl: 'https://8.8.8.8', apiKey: 'sk-12345678', model: 'claude-sonnet-5-5', untrusted: true });
 
   const msg = userStreamError(new Error('upstream user (m) responded 401: {"error":"sk-secret"}'), 'vi');
   assert.ok(msg.includes('401') && msg.includes('key sai'), msg);
   assert.ok(!msg.includes('sk-secret'), 'không được lộ body upstream');
+
+  // ── 5. Trình duyệt: key chỉ sống trong tab, bản cũ trong localStorage bị dọn ──
+  const fakeStorage = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  };
+  const win = Object.assign(new EventTarget(), { localStorage: fakeStorage(), sessionStorage: fakeStorage() });
+  Object.assign(globalThis, { window: win });
+  const { loadUserProvider, saveUserProvider } = await import('../../lib/ai/user-provider-client');
+  const KEY = 'tuvi.userProvider.v1';
+  const cfg = { kind: 'openai' as const, baseUrl: 'https://x.example/v1', apiKey: 'sk-12345678', model: 'm' };
+  win.localStorage.setItem(KEY, JSON.stringify(cfg));
+  assert.deepEqual(loadUserProvider(), cfg, 'người đang dùng không mất key giữa phiên');
+  assert.equal(win.localStorage.getItem(KEY), null, 'key cũ phải bị xoá khỏi localStorage');
+  assert.ok(saveUserProvider({ ...cfg, model: 'm2' }));
+  assert.equal(win.localStorage.getItem(KEY), null);
+  assert.equal(loadUserProvider()?.model, 'm2');
+  saveUserProvider(null);
+  assert.equal(loadUserProvider(), null);
 
   console.log('ai-providers: ok');
 }
