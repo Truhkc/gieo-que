@@ -2,7 +2,7 @@
  * lib/ai/user-provider —— API riêng do người xem tự nhập (bring your own key)
  *
  * Người xem dán Base URL + API key + model trong ô cài đặt; trình duyệt lưu ở
- * localStorage và gửi kèm mỗi request trong trường `provider`. Server dùng đúng
+ * sessionStorage và gửi kèm mỗi request trong trường `provider`. Server dùng đúng
  * endpoint đó thay cho key của chủ site, không chuyển sang key của chủ site khi lỗi.
  *
  * Vì server sẽ gọi một URL do người lạ đưa vào, phải chặn SSRF:
@@ -112,7 +112,8 @@ export async function readUserProvider(body: Record<string, unknown>): Promise<A
     throw bad('Loại API phải là OpenAI-compatible hoặc Anthropic.', 'API 类型只能是 OpenAI 兼容或 Anthropic。');
   }
   const apiKey = typeof r.apiKey === 'string' ? r.apiKey.trim() : '';
-  if (apiKey.length < 8 || apiKey.length > 400 || /\s/.test(apiKey)) {
+  // Chỉ ASCII in được: ký tự khác làm fetch ném lỗi có kèm nguyên giá trị header, tức là lộ key ra log
+  if (!/^[\x21-\x7e]{8,400}$/.test(apiKey)) {
     throw bad('API key trống hoặc không hợp lệ.', 'API Key 为空或不合法。');
   }
   const model = typeof r.model === 'string' ? r.model.trim() : '';

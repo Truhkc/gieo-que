@@ -234,11 +234,20 @@ export interface StreamChatOptions {
   signal?: AbortSignal;
 }
 
+/**
+ * 上游的报错文字会进服务端日志，而有的厂商会把 key 原样写在里面。
+ * 访客自带 key 的一律不记；站长自己的 key 抹掉后再记。
+ */
+function safeDetail(text: string, provider: AiProvider): string {
+  if (provider.untrusted) return '<hidden>';
+  return text.replaceAll(provider.apiKey, '***').slice(0, 500);
+}
+
 /** 上游返回非 2xx 时，取一点响应体帮助定位，但不把它整段透给前端 */
 async function upstreamError(res: Response, provider: AiProvider): Promise<Error> {
   let detail = '';
   try {
-    detail = (await res.text()).slice(0, 500);
+    detail = safeDetail(await res.text(), provider);
   } catch {
     /* 读不到就算了 */
   }
@@ -284,7 +293,7 @@ export async function* streamChat(opts: StreamChatOptions): AsyncGenerator<strin
       } catch {
         continue;
       }
-      if (evt.type === 'error') throw new Error(`upstream error event: ${evt.error?.message ?? 'unknown'}`);
+      if (evt.type === 'error') throw new Error(`upstream error event: ${safeDetail(evt.error?.message ?? 'unknown', provider)}`);
       if (evt.type === 'message_stop') return;
       if (evt.type === 'content_block_delta' && evt.delta?.text) yield evt.delta.text;
     }
@@ -321,7 +330,7 @@ export async function* streamChat(opts: StreamChatOptions): AsyncGenerator<strin
     } catch {
       continue;
     }
-    if (evt.error) throw new Error(`upstream error event: ${evt.error.message ?? 'unknown'}`);
+    if (evt.error) throw new Error(`upstream error event: ${safeDetail(evt.error.message ?? 'unknown', provider)}`);
     const piece = evt.choices?.[0]?.delta?.content;
     if (piece) yield piece;
   }

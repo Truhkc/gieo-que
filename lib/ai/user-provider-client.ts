@@ -1,8 +1,8 @@
 /**
  * lib/ai/user-provider-client —— phía trình duyệt của «API riêng»
  *
- * Cấu hình chỉ nằm trong localStorage của người xem; mỗi request AI gửi kèm trong
- * trường `provider`. Server kiểm tra rồi gọi thẳng endpoint đó (lib/ai/user-provider.ts),
+ * Cấu hình chỉ nằm trong sessionStorage của tab đang mở, đóng tab là mất; mỗi request AI
+ * gửi kèm trong trường `provider`. Server kiểm tra rồi gọi thẳng endpoint đó (lib/ai/user-provider.ts),
  * không lưu, không ghi log key.
  */
 
@@ -39,7 +39,13 @@ function isConfig(v: unknown): v is UserProviderConfig {
 
 export function loadUserProvider(): UserProviderConfig | null {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    // Bản cũ lưu key vĩnh viễn trong localStorage: chuyển sang phiên này rồi xoá
+    const legacy = window.localStorage.getItem(STORAGE_KEY);
+    if (legacy) {
+      window.localStorage.removeItem(STORAGE_KEY);
+      if (!window.sessionStorage.getItem(STORAGE_KEY)) window.sessionStorage.setItem(STORAGE_KEY, legacy);
+    }
+    const raw = window.sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     return isConfig(parsed) ? parsed : null;
@@ -50,8 +56,8 @@ export function loadUserProvider(): UserProviderConfig | null {
 
 export function saveUserProvider(config: UserProviderConfig | null): boolean {
   try {
-    if (config) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-    else window.localStorage.removeItem(STORAGE_KEY);
+    if (config) window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    else window.sessionStorage.removeItem(STORAGE_KEY);
     window.dispatchEvent(new Event(EVENT));
     return true;
   } catch {
@@ -61,11 +67,7 @@ export function saveUserProvider(config: UserProviderConfig | null): boolean {
 
 export function onUserProviderChange(cb: () => void): () => void {
   window.addEventListener(EVENT, cb);
-  window.addEventListener('storage', cb);
-  return () => {
-    window.removeEventListener(EVENT, cb);
-    window.removeEventListener('storage', cb);
-  };
+  return () => window.removeEventListener(EVENT, cb);
 }
 
 /** Gắn API riêng (nếu có) vào body request AI */

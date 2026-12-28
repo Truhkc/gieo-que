@@ -128,8 +128,8 @@ export const UI = {
   'aiSettings.show': { vi: 'Hiện', zh: '显示' },
   'aiSettings.hide': { vi: 'Ẩn', zh: '隐藏' },
   'aiSettings.privacy': {
-    vi: 'Key chỉ lưu trong trình duyệt này. Mỗi lần giải đoán, key được gửi qua máy chủ của trang để gọi API rồi bỏ đi — không lưu, không ghi log. Đừng nhập key trên máy dùng chung.',
-    zh: 'Key 只保存在本浏览器。每次解读时经本站服务器转发调用后即丢弃，不保存、不记日志。请勿在公用电脑上填写。',
+    vi: 'Key chỉ lưu trong tab này, đóng tab là phải nhập lại. Mỗi lần giải đoán, key được gửi qua máy chủ của trang để gọi API rồi bỏ đi — không lưu, không ghi log. Đừng nhập key trên máy dùng chung.',
+    zh: 'Key 只保存在当前标签页，关闭后需重新填写。每次解读时经本站服务器转发调用后即丢弃，不保存、不记日志。请勿在公用电脑上填写。',
   },
   'aiSettings.save': { vi: 'Lưu', zh: '保存' },
   'aiSettings.cancel': { vi: 'Huỷ', zh: '取消' },
